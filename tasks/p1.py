@@ -69,3 +69,4 @@ ombor = [
 for tovar in ombor:
     if (tovar["qoldiq"]) < 10:
         print(tovar["nomi"]) 
+        
