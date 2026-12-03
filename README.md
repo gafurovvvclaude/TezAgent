@@ -34,5 +34,22 @@ Choyxonadagi buyurtma misolida:
 ### AIOS nima
 AIOS tizimni boshqaradi: kim qaysi ishni qilishini belgilaydi va ruxsatlarni nazorat qiladi. Kassir kassada, oshpaz oshxonada ishlaydi; xavfli ishga esa tasdiq kerak.
 
+## O'rganish jurnali
+
+### 2-kun: Python funksiyalari va tokenlar
+- Funksiyalar, return, list comprehension; `kam_qolganlar(ombor, chegara)` — birinchi tool.
+- `tiktoken` bilan o'lchov: bir xil gap EN 11 / RU 10 / UZ 18 token.
+- Topilma: tokenizer o'zbekcha "o'" harfini ikkiga bo'ladi → preprocessing'da normalizatsiya kerak.
+
+### 3-kun: LLM API va structured output (JavaScript, Gemini)
+- `js/salom.js` — birinchi so'rov va token hisobi (usageMetadata).
+- `js/omborchi.js` — systemInstruction bilan "AI omborchi"; prompt injection'ga sinov.
+- `js/temperature.js` — temperature tajribasi.
+- `js/structured.js` — mijoz xabaridan JSON (intent, tovar, razmer, ism, telefon) + Zod validatsiya.
+
 ## Papkalar
-- `tasks/p1.py` — Python P1 mashqlari
+- `tasks/` — Python mashqlari:
+  - `p1.py` — Python P1 mashqlari
+  - `takror.py` — 1-kun takrori va funksiyalar mashqlari
+  - `tokens.py` — `tiktoken` bilan token o'lchovi
+- `js/` — Gemini API va structured output (Node.js): `salom.js`, `omborchi.js`, `temperature.js`, `structured.js`
