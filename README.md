@@ -47,6 +47,15 @@ AIOS tizimni boshqaradi: kim qaysi ishni qilishini belgilaydi va ruxsatlarni naz
 - `js/temperature.js` — temperature tajribasi.
 - `js/structured.js` — mijoz xabaridan JSON (intent, tovar, razmer, ism, telefon) + Zod validatsiya.
 
+### 4-kun: Embedding va retrieval
+- `js/embedding.js` — matn → 3072 o'lchamli vektor, cosine similarity bilan solishtirish.
+- Chunking + overlap, vector DB, top-k retrieval; ballning absolyut qiymati emas, tartib va farq muhim.
+
+### 5-kun: RAG va Express + TypeScript backend
+- `js/rag.js` — Retrieval → Augmented → Generation: `RETRIEVAL_QUERY`/`RETRIEVAL_DOCUMENT` embedding, `generateContentStream`, kontekstda javob bo'lmasa "ma'lumotim yo'q".
+- `backend/src/server.ts` — `GET /health`, `/products`, `/products/low-stock`, `/products/:id`; `POST /products` + Zod (201).
+- Aniq route'lar `:param` dan oldin; ma'lumot hozircha in-memory (persistence keyingi bosqich).
+
 ## Papkalar
 - `tasks/` — Python mashqlari:
   - `p1.py` — Python P1 mashqlari
