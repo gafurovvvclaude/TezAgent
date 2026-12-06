@@ -41,6 +41,7 @@ app.get("/products/:id", (req, res) => {
 });
 
 
+
 const TovarSchema = z.object({
   nomi: z.string().min(1),       // bo'sh bo'lmasin
   narx: z.number().min(0),       // manfiy bo'lmasin
@@ -61,6 +62,46 @@ app.post("/products", (req, res) => {
 
   res.status(201).json(yangi);   // "yaratildi"
 });
+
+
+app.put("/products/:id", (req, res) => {
+  // 1) id ni ol (GET /products/:id dagi qatorga qara)
+  const id = Number(req.params.id);
+
+  // 2) tovarning o'rnini top
+  const index = tovarlar.findIndex((t) => t.id === id);
+
+  // 3) topilmasa → 404
+  if (index === -1) {
+    res.status(404).json({ error: "Tovar topilmadi." });
+    return;
+  }
+
+  // 4) body'ni Zod bilan tekshir → xato bo'lsa 400 (POST'dagi blokni esla)
+  const natija = TovarSchema.safeParse(req.body);
+
+  if (!natija.success) {
+    res.status(400).json({ error: natija.error.issues });   // "xato yubording"
+    return;
+  }
+  // 5) eski tovar o'rniga yangisini qo'y
+  tovarlar[index] = { id, ...natija.data };
+  res.json(tovarlar[index]);
+});
+
+
+
+app.delete("/products/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const index = tovarlar.findIndex((t) => t.id === id);
+  if (index === -1) {
+    res.status(404).json({ error: "Tovar topilmadi." });
+    return;
+  }
+
+  tovarlar.splice(index, 1);
+  res.status(204).send()
+})
 
 const PORT = 3000;
 app.listen(PORT, () => console.log(`Server ishlayapti: http://localhost:${PORT}`));
