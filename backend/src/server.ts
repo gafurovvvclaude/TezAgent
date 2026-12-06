@@ -2,33 +2,25 @@ import express from "express";
 import { z } from "zod";
 import { extendZodWithOpenApi, OpenAPIRegistry, OpenApiGeneratorV3 } from "@asteasolutions/zod-to-openapi";
 import swaggerUi from "swagger-ui-express";
+import "dotenv/config";
+import pg from "pg";
 
 extendZodWithOpenApi(z);
 const registry = new OpenAPIRegistry(); // menyu daftari
 const app = express();
 app.use(express.json());
-
+const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 // ================= SXEMALAR (anketalar) =================
 const TovarSchema = registry.register("TovarInput", z.object({
   nomi: z.string().min(1),
-  narx: z.number().min(0),
-  qoldiq: z.number().min(0),
+  narx: z.number().int().min(0),
+  qoldiq: z.number().int().min(0),
 }));
 const TovarOut = registry.register("Tovar", TovarSchema.extend({ id: z.number() }));
 const IdParam = z.object({ id: z.string() });
 
 // Yordamchi: menyuda "JSON qaytaradi" deb yozishni qisqartiradi
 const json = (schema: z.ZodType) => ({ "application/json": { schema } });
-
-// TypeScript turi ham Zod'dan olinadi (single source of truth)
-type Tovar = z.infer<typeof TovarOut>;
-
-// ================= MA'LUMOT =================
-const tovarlar: Tovar[] = [
-  { id: 1, nomi: "Olma", narx: 12000, qoldiq: 5 },
-  { id: 2, nomi: "Non", narx: 4000, qoldiq: 40 },
-  { id: 3, nomi: "Sut", narx: 11000, qoldiq: 15 },
-];
 
 // ================= ENDPOINT'LAR =================
 
@@ -46,8 +38,9 @@ registry.registerPath({
 });
 
 // --- GET /products ---
-app.get("/products", (req, res) => {
-  res.json(tovarlar);
+app.get("/products", async (req, res) => {
+  const { rows } = await pool.query("SELECT * FROM tovarlar ORDER BY id");
+  res.json(rows);
 });
 registry.registerPath({
   method: "get",
@@ -59,8 +52,9 @@ registry.registerPath({
 });
 
 // --- GET /products/low-stock --- (/:id dan TEPADA bo'lishi shart!)
-app.get("/products/low-stock", (req, res) => {
-  res.json(tovarlar.filter((t) => t.qoldiq < 10));
+app.get("/products/low-stock", async (req, res) => {
+  const { rows } = await pool.query("SELECT * FROM tovarlar WHERE qoldiq < 10");
+  res.json(rows);
 });
 registry.registerPath({
   method: "get",
@@ -72,14 +66,13 @@ registry.registerPath({
 });
 
 // --- GET /products/:id ---
-app.get("/products/:id", (req, res) => {
-  const id = Number(req.params.id);
-  const tovar = tovarlar.find((t) => t.id === id);
-  if (!tovar) {
+app.get("/products/:id", async (req, res) => {
+  const { rows } = await pool.query("SELECT * FROM tovarlar WHERE id = $1", [req.params.id]);
+  if (rows.length === 0) {
     res.status(404).json({ error: "Tovar topilmadi" });
     return;
   }
-  res.json(tovar);
+  res.json(rows[0]);
 });
 registry.registerPath({
   method: "get",
@@ -93,16 +86,18 @@ registry.registerPath({
 });
 
 // --- POST /products ---
-app.post("/products", (req, res) => {
+app.post("/products", async (req, res) => {
   const natija = TovarSchema.safeParse(req.body);
   if (!natija.success) {
     res.status(400).json({ error: natija.error.issues });
     return;
   }
-  const yangiId = Math.max(...tovarlar.map((t) => t.id)) + 1;
-  const yangi: Tovar = { id: yangiId, ...natija.data };
-  tovarlar.push(yangi);
-  res.status(201).json(yangi);
+  const { nomi, narx, qoldiq } = natija.data;
+  const { rows } = await pool.query(
+    "INSERT INTO tovarlar (nomi, narx, qoldiq) VALUES ($1, $2, $3) RETURNING *",
+    [nomi, narx, qoldiq]
+  );
+  res.status(201).json(rows[0]);
 });
 registry.registerPath({
   method: "post",
@@ -116,20 +111,21 @@ registry.registerPath({
 });
 
 // --- PUT /products/:id ---
-app.put("/products/:id", (req, res) => {
-  const id = Number(req.params.id);
-  const index = tovarlar.findIndex((t) => t.id === id);
-  if (index === -1) {
-    res.status(404).json({ error: "Tovar topilmadi" });
-    return;
-  }
+app.put("/products/:id", async (req, res) => {
   const natija = TovarSchema.safeParse(req.body);
   if (!natija.success) {
     res.status(400).json({ error: natija.error.issues });
     return;
   }
-  tovarlar[index] = { id, ...natija.data };
-  res.json(tovarlar[index]);
+  const { nomi, narx, qoldiq } = natija.data;
+  const { rows } = await pool.query("UPDATE tovarlar SET nomi = $1, narx = $2, qoldiq = $3 WHERE id = $4 RETURNING *", [nomi, narx, qoldiq, req.params.id])
+  if (rows.length === 0) {
+    res.status(404).json({ error: "Tovar topilmadi" });
+  }
+  else {
+    res.json(rows[0])
+  }
+
 });
 registry.registerPath({
   method: "put",
@@ -144,15 +140,14 @@ registry.registerPath({
 });
 
 // --- DELETE /products/:id ---
-app.delete("/products/:id", (req, res) => {
-  const id = Number(req.params.id);
-  const index = tovarlar.findIndex((t) => t.id === id);
-  if (index === -1) {
+app.delete("/products/:id", async (req, res) => {
+  const result = await pool.query("DELETE FROM tovarlar WHERE id = $1", [req.params.id]);
+  if (result.rowCount === 0) {
     res.status(404).json({ error: "Tovar topilmadi" });
-    return;
   }
-  tovarlar.splice(index, 1);
-  res.status(204).send();
+  else {
+    res.status(204).send()
+  }
 });
 registry.registerPath({
   method: "delete",
