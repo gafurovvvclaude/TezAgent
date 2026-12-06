@@ -56,6 +56,11 @@ AIOS tizimni boshqaradi: kim qaysi ishni qilishini belgilaydi va ruxsatlarni naz
 - `backend/src/server.ts` — `GET /health`, `/products`, `/products/low-stock`, `/products/:id`; `POST /products` + Zod (201).
 - Aniq route'lar `:param` dan oldin; ma'lumot hozircha in-memory (persistence keyingi bosqich).
 
+### 6-kun: CRUD, Swagger, PostgreSQL va Tool Calling
+- `backend/src/server.ts` — `PUT` (`findIndex`) va `DELETE` (`splice`), status kodlar 200/201/204/400/404; Swagger `zod-to-openapi` orqali (`registry.registerPath`, `type Tovar = z.infer`).
+- PostgreSQL (Neon): `SERIAL PRIMARY KEY`, `NOT NULL`, `CHECK`; `pg` Pool, `$1` parametrlar (SQL injection himoyasi), `RETURNING *`, `rowCount`.
+- `backend/src/agent.ts` — Gemini tool calling: `functionDeclarations` + `toolniBajar`; tool'lar `hamma_tovarlar`, `kam_qolgan_tovarlar`, `tovar_olish(id)`.
+
 ## Papkalar
 - `tasks/` — Python mashqlari:
   - `p1.py` — Python P1 mashqlari
