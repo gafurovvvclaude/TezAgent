@@ -1,35 +1,77 @@
 import express from "express";
 import { z } from "zod";
+import { extendZodWithOpenApi, OpenAPIRegistry, OpenApiGeneratorV3 } from "@asteasolutions/zod-to-openapi";
+import swaggerUi from "swagger-ui-express";
+
+extendZodWithOpenApi(z);
+const registry = new OpenAPIRegistry(); // menyu daftari
 const app = express();
 app.use(express.json());
 
-// TypeScript: tovar qanday ko'rinishda bo'lishini oldindan aytamiz
-type Tovar = { id: number; nomi: string; narx: number; qoldiq: number };
+// ================= SXEMALAR (anketalar) =================
+const TovarSchema = registry.register("TovarInput", z.object({
+  nomi: z.string().min(1),
+  narx: z.number().min(0),
+  qoldiq: z.number().min(0),
+}));
+const TovarOut = registry.register("Tovar", TovarSchema.extend({ id: z.number() }));
+const IdParam = z.object({ id: z.string() });
 
+// Yordamchi: menyuda "JSON qaytaradi" deb yozishni qisqartiradi
+const json = (schema: z.ZodType) => ({ "application/json": { schema } });
+
+// TypeScript turi ham Zod'dan olinadi (single source of truth)
+type Tovar = z.infer<typeof TovarOut>;
+
+// ================= MA'LUMOT =================
 const tovarlar: Tovar[] = [
   { id: 1, nomi: "Olma", narx: 12000, qoldiq: 5 },
   { id: 2, nomi: "Non", narx: 4000, qoldiq: 40 },
   { id: 3, nomi: "Sut", narx: 11000, qoldiq: 15 },
 ];
 
-// 1-oyna: do'kon ishlayaptimi?
+// ================= ENDPOINT'LAR =================
+
+// --- GET /health ---
 app.get("/health", (req, res) => {
   res.json({ status: "ok" });
 });
+registry.registerPath({
+  method: "get",
+  path: "/health",
+  summary: "Server ishlayaptimi?",
+  responses: {
+    200: { description: "Ishlayapti", content: json(z.object({ status: z.string() })) },
+  },
+});
 
-// 2-oyna: hamma tovarlar
+// --- GET /products ---
 app.get("/products", (req, res) => {
   res.json(tovarlar);
 });
-
-
-app.get("/products/low-stock", (req, res) => {
-  const tovar = tovarlar.filter((t) => t.qoldiq < 10);
-
-  res.json(tovar);
+registry.registerPath({
+  method: "get",
+  path: "/products",
+  summary: "Hamma tovarlar",
+  responses: {
+    200: { description: "Tovarlar ro'yxati", content: json(z.array(TovarOut)) },
+  },
 });
 
-// 3-oyna: bitta tovar, id bo'yicha
+// --- GET /products/low-stock --- (/:id dan TEPADA bo'lishi shart!)
+app.get("/products/low-stock", (req, res) => {
+  res.json(tovarlar.filter((t) => t.qoldiq < 10));
+});
+registry.registerPath({
+  method: "get",
+  path: "/products/low-stock",
+  summary: "Qoldig'i 10 dan kam tovarlar",
+  responses: {
+    200: { description: "Kam qolgan tovarlar", content: json(z.array(TovarOut)) },
+  },
+});
+
+// --- GET /products/:id ---
 app.get("/products/:id", (req, res) => {
   const id = Number(req.params.id);
   const tovar = tovarlar.find((t) => t.id === id);
@@ -39,69 +81,96 @@ app.get("/products/:id", (req, res) => {
   }
   res.json(tovar);
 });
-
-
-
-const TovarSchema = z.object({
-  nomi: z.string().min(1),       // bo'sh bo'lmasin
-  narx: z.number().min(0),       // manfiy bo'lmasin
-  qoldiq: z.number().min(0),    // bu ham manfiy bo'lmasin
+registry.registerPath({
+  method: "get",
+  path: "/products/{id}",
+  summary: "Bitta tovar (id bo'yicha)",
+  request: { params: IdParam },
+  responses: {
+    200: { description: "Topildi", content: json(TovarOut) },
+    404: { description: "Tovar topilmadi" },
+  },
 });
 
+// --- POST /products ---
 app.post("/products", (req, res) => {
-  const natija = TovarSchema.safeParse(req.body);   // tekshirish
-
+  const natija = TovarSchema.safeParse(req.body);
   if (!natija.success) {
-    res.status(400).json({ error: natija.error.issues });   // "xato yubording"
+    res.status(400).json({ error: natija.error.issues });
     return;
   }
-
   const yangiId = Math.max(...tovarlar.map((t) => t.id)) + 1;
   const yangi: Tovar = { id: yangiId, ...natija.data };
   tovarlar.push(yangi);
-
-  res.status(201).json(yangi);   // "yaratildi"
+  res.status(201).json(yangi);
+});
+registry.registerPath({
+  method: "post",
+  path: "/products",
+  summary: "Yangi tovar qo'shish",
+  request: { body: { content: json(TovarSchema) } },
+  responses: {
+    201: { description: "Yaratildi", content: json(TovarOut) },
+    400: { description: "Validatsiya xatosi" },
+  },
 });
 
-
+// --- PUT /products/:id ---
 app.put("/products/:id", (req, res) => {
-  // 1) id ni ol (GET /products/:id dagi qatorga qara)
   const id = Number(req.params.id);
-
-  // 2) tovarning o'rnini top
   const index = tovarlar.findIndex((t) => t.id === id);
-
-  // 3) topilmasa → 404
   if (index === -1) {
-    res.status(404).json({ error: "Tovar topilmadi." });
+    res.status(404).json({ error: "Tovar topilmadi" });
     return;
   }
-
-  // 4) body'ni Zod bilan tekshir → xato bo'lsa 400 (POST'dagi blokni esla)
   const natija = TovarSchema.safeParse(req.body);
-
   if (!natija.success) {
-    res.status(400).json({ error: natija.error.issues });   // "xato yubording"
+    res.status(400).json({ error: natija.error.issues });
     return;
   }
-  // 5) eski tovar o'rniga yangisini qo'y
   tovarlar[index] = { id, ...natija.data };
   res.json(tovarlar[index]);
 });
+registry.registerPath({
+  method: "put",
+  path: "/products/{id}",
+  summary: "Tovarni tahrirlash",
+  request: { params: IdParam, body: { content: json(TovarSchema) } },
+  responses: {
+    200: { description: "Yangilandi", content: json(TovarOut) },
+    400: { description: "Validatsiya xatosi" },
+    404: { description: "Tovar topilmadi" },
+  },
+});
 
-
-
+// --- DELETE /products/:id ---
 app.delete("/products/:id", (req, res) => {
   const id = Number(req.params.id);
   const index = tovarlar.findIndex((t) => t.id === id);
   if (index === -1) {
-    res.status(404).json({ error: "Tovar topilmadi." });
+    res.status(404).json({ error: "Tovar topilmadi" });
     return;
   }
-
   tovarlar.splice(index, 1);
-  res.status(204).send()
-})
+  res.status(204).send();
+});
+registry.registerPath({
+  method: "delete",
+  path: "/products/{id}",
+  summary: "Tovarni o'chirish",
+  request: { params: IdParam },
+  responses: {
+    204: { description: "O'chirildi" },
+    404: { description: "Tovar topilmadi" },
+  },
+});
+
+// ================= SWAGGER MENYUSI =================
+const doc = new OpenApiGeneratorV3(registry.definitions).generateDocument({
+  openapi: "3.0.0",
+  info: { title: "TezAgent API", version: "1.0.0" },
+});
+app.use("/docs", swaggerUi.serve, swaggerUi.setup(doc));
 
 const PORT = 3000;
-app.listen(PORT, () => console.log(`Server ishlayapti: http://localhost:${PORT}`));
+app.listen(PORT, () => console.log(`Server: http://localhost:${PORT}  |  Docs: http://localhost:${PORT}/docs`));
