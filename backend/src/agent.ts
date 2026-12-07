@@ -27,6 +27,20 @@ const tools = [{
                 required: ["id"],
             },
         },
+        {
+            name: "tovar_yangilash",
+            description: "Aniq bir tovarni ma'lumotlarini(nomini, narxini so'mda, qoldig'ini donada)o'zgartirish. ",
+            parameters: {
+                type: Type.OBJECT,
+                properties: {
+                    id: { type: Type.NUMBER, description: "Tovarning id raqami" },
+                    nomi: { type: Type.STRING, description: "Tovarning nomi" },
+                    narx: { type: Type.NUMBER, description: "Tovarning narxi (Necha pul turishi)" },
+                    qoldiq: { type: Type.NUMBER, description: "Tovarning qancha qolgani" },
+                },
+                required: ["id", "nomi", "narx", "qoldiq"]
+            }
+        }
     ],
 }];
 
@@ -44,8 +58,17 @@ async function toolniBajar(nomi: string, args: Record<string, any>) {
         const r = await fetch(`${API}/products/${args.id}`);
         return await r.json()
     }
+    if (nomi === "tovar_yangilash") {
+        const r = await fetch(`${API}/products/${args.id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ nomi: args.nomi, narx: args.narx, qoldiq: args.qoldiq }),
+        });
+        return await r.json();
+    }
     return { error: `Bunday tool yo'q: ${nomi}` };
 }
+const MAX_QADAM = 5;
 
 async function sora(savol: string) {
     console.log("\n👤", savol);
@@ -56,32 +79,31 @@ async function sora(savol: string) {
             "Sen do'kon yordamchisisan. Tovarlar haqidagi savollarga FAQAT tool'dan kelgan ma'lumot bilan javob ber. Qisqa, o'zbek tilida yoz.",
     };
 
-    // ===== 2) AI qaror qiladi: tool kerakmi? =====
-    const javob1 = await ai.models.generateContent({ model: MODEL, contents, config });
-    const chaqiruv = javob1.functionCalls?.[0];
+    for (let qadam = 1; qadam <= qadam + MAX_QADAM; qadam++) {
+        const javob = await ai.models.generateContent({ model: MODEL, contents, config });
+        const chaqiruvlar = javob.functionCalls ?? [];
 
-    if (!chaqiruv) {
-        console.log("🤖 (tool'siz):", javob1.text);
-        return;
+        // To'xtash sharti: tool so'ralmadi → bu yakuniy javob
+        if (chaqiruvlar.length === 0) {
+            console.log("🤖", javob.text);
+            return;
+        }
+
+        // AI'ning "so'rovini" tarixga yozamiz
+        contents.push(javob.candidates![0].content);
+
+        // Hamma so'ralgan tool'larni bajaramiz
+        const javoblar: any[] = [];
+        for (const ch of chaqiruvlar) {
+            console.log(`🔧 [${qadam}-qadam] ${ch.name}(${JSON.stringify(ch.args ?? {})})`);
+            const natija = await toolniBajar(ch.name!, ch.args ?? {});
+            javoblar.push({ functionResponse: { id: ch.id, name: ch.name, response: { result: natija } } });
+        }
+        contents.push({ role: "user", parts: javoblar });
     }
-    console.log(`🔧 AI so'radi: ${chaqiruv.name}(${JSON.stringify(chaqiruv.args ?? {})})`);
-
-    // ===== 3) Biz bajaramiz =====
-    const natija = await toolniBajar(chaqiruv.name!, chaqiruv.args ?? {});
-    console.log("📦 API javobi:", JSON.stringify(natija));
-
-    // ===== 4) Natijani AI'ga qaytaramiz, u odamcha javob yozadi =====
-    contents.push(javob1.candidates![0].content);
-    contents.push({
-        role: "user",
-        parts: [{ functionResponse: { id: chaqiruv.id, name: chaqiruv.name, response: { result: natija } } }],
-    });
-    const javob2 = await ai.models.generateContent({ model: MODEL, contents, config });
-    console.log("🤖", javob2.text);
+    console.log("⚠️ Qadamlar chegarasiga yetdi, to'xtatildi.");
 }
 
+await sora("1 va 3-raqamli tovarlarning narxini solishtir");
+await sora("3-raqamli tovarning qoldig'ini 50 ga o'zgartir");
 await sora("Qaysi tovarlar tugab qolyapti?");
-await sora("Sut qancha turadi?");
-await sora("Salom, qalaysan?");
-await sora("3-raqamli tovar haqida ma'lumot ber");
-await sora("99-raqamli tovar bormi?");
