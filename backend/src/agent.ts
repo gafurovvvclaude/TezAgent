@@ -40,7 +40,18 @@ const tools = [{
                 },
                 required: ["id", "nomi", "narx", "qoldiq"]
             }
-        }
+        },
+        {
+            name: "buyurtma_olish",
+            description: "Bitta buyurtmani id bo'yicha ko'rsatadi: mijoz ismi, tovarlar (nomi, soni, narx), jami summa (so'm) va holati. Topilmasa error qaytaradi.",
+            parameters: {
+                type: Type.OBJECT,
+                properties: {
+                    id: { type: Type.NUMBER, description: "Buyurtmaning id raqami" },
+                },
+                required: ["id"],
+            },
+        },
     ],
 }];
 
@@ -66,6 +77,11 @@ async function toolniBajar(nomi: string, args: Record<string, any>) {
         });
         return await r.json();
     }
+    if (nomi === "buyurtma_olish") {
+        const r = await fetch(`${API}/orders/${args.id}`);
+        return await r.json()
+    }
+
     return { error: `Bunday tool yo'q: ${nomi}` };
 }
 const MAX_QADAM = 5;
@@ -79,7 +95,7 @@ async function sora(savol: string) {
             "Sen do'kon yordamchisisan. Tovarlar haqidagi savollarga FAQAT tool'dan kelgan ma'lumot bilan javob ber. Qisqa, o'zbek tilida yoz.",
     };
 
-    for (let qadam = 1; qadam <= qadam + MAX_QADAM; qadam++) {
+    for (let qadam = 1; qadam <= MAX_QADAM; qadam++) {
         const javob = await ai.models.generateContent({ model: MODEL, contents, config });
         const chaqiruvlar = javob.functionCalls ?? [];
 
@@ -104,6 +120,4 @@ async function sora(savol: string) {
     console.log("⚠️ Qadamlar chegarasiga yetdi, to'xtatildi.");
 }
 
-await sora("1 va 3-raqamli tovarlarning narxini solishtir");
-await sora("3-raqamli tovarning qoldig'ini 50 ga o'zgartir");
-await sora("Qaysi tovarlar tugab qolyapti?");
+await sora("1-buyurtmani kim bergan, jami qancha edi va hozir qaysi holatda?");
