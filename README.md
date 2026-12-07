@@ -61,6 +61,11 @@ AIOS tizimni boshqaradi: kim qaysi ishni qilishini belgilaydi va ruxsatlarni naz
 - PostgreSQL (Neon): `SERIAL PRIMARY KEY`, `NOT NULL`, `CHECK`; `pg` Pool, `$1` parametrlar (SQL injection himoyasi), `RETURNING *`, `rowCount`.
 - `backend/src/agent.ts` — Gemini tool calling: `functionDeclarations` + `toolniBajar`; tool'lar `hamma_tovarlar`, `kam_qolgan_tovarlar`, `tovar_olish(id)`.
 
+### 7-kun: Agent Loop, DB dizayn va Transaction
+- `backend/src/agent.ts` — agent loop: `MAX_QADAM` chegarasi, `functionCalls` har qadamda parallel bajariladi, bo'sh bo'lsa to'xtaydi (zanjir: `tovar_olish` → `tovar_yangilash`); yangi tool `buyurtma_olish`.
+- `backend/db/schema.sql` — `mijozlar` (`telegram_id BIGINT UNIQUE`), `buyurtmalar` (`holat CHECK`), `buyurtma_qatorlari` (narx snapshot), `kategoriyalar`; foreign key'lar `CASCADE`/`RESTRICT` bilan.
+- `backend/src/routes/` — 27 ta endpoint; buyurtma `BEGIN`/`COMMIT`/`ROLLBACK` transaction ichida, `SELECT ... FOR UPDATE` (race condition), `finally client.release()`.
+
 ## Papkalar
 - `tasks/` — Python mashqlari:
   - `p1.py` — Python P1 mashqlari
