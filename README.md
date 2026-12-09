@@ -66,6 +66,11 @@ AIOS tizimni boshqaradi: kim qaysi ishni qilishini belgilaydi va ruxsatlarni naz
 - `backend/db/schema.sql` — `mijozlar` (`telegram_id BIGINT UNIQUE`), `buyurtmalar` (`holat CHECK`), `buyurtma_qatorlari` (narx snapshot), `kategoriyalar`; foreign key'lar `CASCADE`/`RESTRICT` bilan.
 - `backend/src/routes/` — 27 ta endpoint; buyurtma `BEGIN`/`COMMIT`/`ROLLBACK` transaction ichida, `SELECT ... FOR UPDATE` (race condition), `finally client.release()`.
 
+### 9-kun: MCP server va Tool Engineering
+- `backend/src/mcp.ts` — stdio MCP server (`@modelcontextprotocol/server` v2): `McpServer`, `registerTool` + Zod `inputSchema`, `serveStdio`; JSON-RPC oqimi `initialize` → `tools/list` → `tools/call`, log faqat `console.error` (stdout protokolga band).
+- 7 ta tool REST API ustida: `kam_qolgan_tovarlar`, `tovar_qidirish`, `buyurtma_olish`, `statistika`, `mijozni_topish`, `buyurtmalar_royxati`, `mijoz_olish`; MCP Inspector bilan sinov, `claude mcp add tezagent -- cmd /c npx tsx src/mcp.ts`.
+- Tool zanjiri tuzatildi: buyurtmadagi `mijoz_id` ni `telegram_id` bo'yicha qidirib bo'lmasdi → `mijoz_olish` (ichki ID) qo'shildi; tavsiflarda nima qiladi / nima qaytaradi / qachon xato / qachon ishlatiladi.
+
 ## Papkalar
 - `tasks/` — Python mashqlari:
   - `p1.py` — Python P1 mashqlari
