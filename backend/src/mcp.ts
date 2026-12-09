@@ -48,8 +48,41 @@ function createServer() {
         })
     },
         async ({ id }) => apiGa(`/orders/${id}`)
-    )
+    );
+    server.registerTool(
+        "statistika", {
+        description: "Do'kon statistikasi: holatlar bo'yicha buyurtmalar soni (yangi, tasdiqlangan, yetkazildi, bekor), jami buyurtmalar soni va jami tushum (so'mda, bekor qilinganlar hisobga olinmaydi).",
+    }, async () => apiGa(`/stats/summary`)
+    );
+
+    server.registerTool(
+        "mijozni_topish", {
+        description: "Mijozni Telegram ID bo'yicha topadi: id, ism, telefon, ro'yxatdan o'tgan sana. Topilmasa error qaytaradi.",
+        inputSchema: z.object({
+            telegramId: z.string().describe("Mijozning Telegram ID raqami, masalan '123456789'")
+        })
+    }, async ({ telegramId }) => apiGa(`/customers/telegram/${encodeURIComponent(telegramId)}`)
+    );
+
+    server.registerTool(
+        "buyurtmalar_royxati", {
+        description: "Buyurtmalar ro'yxati: har birida id, mijoz ismi, holat, sana va jami summa (so'm). Holat berilsa, faqat shu holatdagilar qaytadi; berilmasa, hammasi.",
+        inputSchema: z.object({
+            holat: z.enum(["yangi", "tasdiqlangan", "yetkazildi", "bekor"]).optional().describe("Ixtiyoriy filtr: yangi, tasdiqlangan, yetkazildi yoki bekor")
+        })
+    }, async ({ holat }) => apiGa(holat ? `/orders?holat=${holat}` : "/orders"),
+    );
+    server.registerTool(
+        "mijoz_olish", {
+        description: "Mijozni ichki id bo'yicha topadi: ism, telefon, telegram_id. Buyurtmalardagi mijoz_id ni shu yerga bering. Topilmasa error qaytaradi.",
+        inputSchema: z.object({
+            id: z.number().int().positive().describe("Mijozning ichki id raqami (buyurtmadagi mijoz_id)")
+        })
+    }, async ({ id }) => apiGa(`/customers/${id}`)
+    );
+
     return server;
+
 }
 
 void serveStdio(createServer);
