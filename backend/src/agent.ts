@@ -85,10 +85,12 @@ async function toolniBajar(nomi: string, args: Record<string, any>) {
     return { error: `Bunday tool yo'q: ${nomi}` };
 }
 const MAX_QADAM = 5;
-
-async function sora(savol: string) {
+const tarixlar = new Map<string, any[]>(); // mijozId → uning kartasi
+async function sora(mijozId: string, savol: string) {
     console.log("\n👤", savol);
-    const contents: any[] = [{ role: "user", parts: [{ text: savol }] }];
+    if (!tarixlar.has(mijozId)) tarixlar.set(mijozId, []);   // yangi mijoz → bo'sh karta
+    const tarix = tarixlar.get(mijozId)!;                    // o'z kartasini ol
+    tarix.push({ role: "user", parts: [{ text: savol }] });
     const config = {
         tools,
         systemInstruction:
@@ -96,17 +98,19 @@ async function sora(savol: string) {
     };
 
     for (let qadam = 1; qadam <= MAX_QADAM; qadam++) {
-        const javob = await ai.models.generateContent({ model: MODEL, contents, config });
+        const javob = await ai.models.generateContent({ model: MODEL, contents: tarix, config });
         const chaqiruvlar = javob.functionCalls ?? [];
 
         // To'xtash sharti: tool so'ralmadi → bu yakuniy javob
         if (chaqiruvlar.length === 0) {
+            tarix.push(javob.candidates![0].content);   // 🤖 o'z javobini ham eslab qoladi
             console.log("🤖", javob.text);
+            console.log(`📏 Modelga yuborilgan tokenlar: ${javob.usageMetadata?.promptTokenCount}`);
             return;
         }
 
         // AI'ning "so'rovini" tarixga yozamiz
-        contents.push(javob.candidates![0].content);
+        tarix.push(javob.candidates![0].content);
 
         // Hamma so'ralgan tool'larni bajaramiz
         const javoblar: any[] = [];
@@ -115,9 +119,12 @@ async function sora(savol: string) {
             const natija = await toolniBajar(ch.name!, ch.args ?? {});
             javoblar.push({ functionResponse: { id: ch.id, name: ch.name, response: { result: natija } } });
         }
-        contents.push({ role: "user", parts: javoblar });
+        tarix.push({ role: "user", parts: javoblar });
     }
     console.log("⚠️ Qadamlar chegarasiga yetdi, to'xtatildi.");
 }
 
-await sora("1-buyurtmani kim bergan, jami qancha edi va hozir qaysi holatda?");
+await sora("ali", "Salom, men Ali'man.");
+await sora("vali", "Salom, men Vali'man.");
+await sora("ali", "Ismimni eslaysanmi?");
+await sora("vali", "Ismimni eslaysanmi?");
