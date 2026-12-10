@@ -3,7 +3,6 @@ import { z } from "zod";
 import { pool, pgKod } from "../db.js";
 import { registry, json, IdParam, XatoSchema } from "../openapi.js";
 import { buyurtmalarRoyxati, BuyurtmaQisqa } from "./orders.js";
-
 export const customersRouter = express.Router();
 
 // ================= SXEMALAR =================

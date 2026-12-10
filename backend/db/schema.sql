@@ -52,5 +52,10 @@ CREATE INDEX IF NOT EXISTS buyurtmalar_mijoz_id_idx              ON buyurtmalar 
 CREATE INDEX IF NOT EXISTS buyurtmalar_holat_idx                 ON buyurtmalar (holat);
 CREATE INDEX IF NOT EXISTS buyurtma_qatorlari_buyurtma_id_idx    ON buyurtma_qatorlari (buyurtma_id);
 CREATE INDEX IF NOT EXISTS buyurtma_qatorlari_tovar_id_idx       ON buyurtma_qatorlari (tovar_id);
-
+CREATE TABLE IF NOT EXISTS mijoz_xotira (
+  id         SERIAL PRIMARY KEY,
+  mijoz_id   INTEGER NOT NULL REFERENCES mijozlar(id) ON DELETE CASCADE,
+  fakt       TEXT NOT NULL,
+  yaratilgan TIMESTAMPTZ DEFAULT now()
+);
 COMMIT;

@@ -2,7 +2,6 @@ import express from "express";
 import { z } from "zod";
 import { pool, pgKod } from "../db.js";
 import { registry, json, IdParam, XatoSchema } from "../openapi.js";
-
 export const categoriesRouter = express.Router();
 
 // ================= SXEMALAR =================
