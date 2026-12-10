@@ -52,11 +52,23 @@ const tools = [{
                 required: ["id"],
             },
         },
+        {
+            name: "eslab_qol",
+            description: "Faqat mijoz aytganini saqla, o'z xulosangni qo'shma. Mijoz haqidagi ma'lumotni butunlay tarixga saqlaydi(mijoz ismi, qayerda yashashi, yaxshi ko'rgan tovarlari va shu kabi muhim va kelajakda kerak bo'lishi mumkin bolgan faktlar). Mijozning kerakmas faktlari, gaplari saqlanmasligi shart(Salomlashish, hayrlashish kabi muloqotlar) ",
+            parameters: {
+                type: Type.OBJECT,
+                properties: {
+                    fakt: { type: Type.STRING, description: "Mijoz haqida kerakli va muhim fakt" }
+                },
+                required: ["fakt"],
+            }
+        },
+
     ],
 }];
 
 // ===== 3) TOOL'NI BAJARISH: AI so'ragan tool'ga qarab API'ni chaqiramiz =====
-async function toolniBajar(nomi: string, args: Record<string, any>) {
+async function toolniBajar(nomi: string, args: Record<string, any>, mijozId: number) {
     if (nomi === "hamma_tovarlar") {
         const r = await fetch(`${API}/products`);
         return await r.json();
@@ -81,20 +93,40 @@ async function toolniBajar(nomi: string, args: Record<string, any>) {
         const r = await fetch(`${API}/orders/${args.id}`);
         return await r.json()
     }
+    if (nomi === "eslab_qol") {
+        const r = await fetch(`${API}/customers/${mijozId}/memory`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ fakt: args.fakt }),
+        });
+        return await r.json();
+    }
 
     return { error: `Bunday tool yo'q: ${nomi}` };
 }
+
+
 const MAX_QADAM = 5;
-const tarixlar = new Map<string, any[]>(); // mijozId → uning kartasi
-async function sora(mijozId: string, savol: string) {
+const tarixlar = new Map<number, any[]>();
+// 📖 Mijozning uzoq xotirasini bazadan o'qiydi
+async function xotiraniOl(mijozId: number): Promise<string[]> {
+    const r = await fetch(`${API}/customers/${mijozId}/memory`);
+    if (!r.ok) return [];
+    const faktlar = await r.json();
+    return faktlar.map((f: any) => f.fakt);
+}
+async function sora(mijozId: number, savol: string) {
     console.log("\n👤", savol);
     if (!tarixlar.has(mijozId)) tarixlar.set(mijozId, []);   // yangi mijoz → bo'sh karta
     const tarix = tarixlar.get(mijozId)!;                    // o'z kartasini ol
     tarix.push({ role: "user", parts: [{ text: savol }] });
+    const faktlar = await xotiraniOl(mijozId);
     const config = {
         tools,
         systemInstruction:
-            "Sen do'kon yordamchisisan. Tovarlar haqidagi savollarga FAQAT tool'dan kelgan ma'lumot bilan javob ber. Qisqa, o'zbek tilida yoz.",
+            "Sen do'kon yordamchisisan. Tovarlar haqidagi savollarga FAQAT tool'dan kelgan ma'lumot bilan javob ber. Qisqa, o'zbek tilida yoz. " +
+            "Mijoz o'zi haqida muhim va doimiy narsa aytsa (sevimli tovari, manzili), uni eslab_qol tool'i bilan saqla." +
+            (faktlar.length > 0 ? `\nMijoz haqida eslab qolinganlar:\n- ${faktlar.join("\n- ")}` : ""),
     };
 
     for (let qadam = 1; qadam <= MAX_QADAM; qadam++) {
@@ -116,15 +148,12 @@ async function sora(mijozId: string, savol: string) {
         const javoblar: any[] = [];
         for (const ch of chaqiruvlar) {
             console.log(`🔧 [${qadam}-qadam] ${ch.name}(${JSON.stringify(ch.args ?? {})})`);
-            const natija = await toolniBajar(ch.name!, ch.args ?? {});
+            const natija = await toolniBajar(ch.name!, ch.args ?? {}, mijozId);
             javoblar.push({ functionResponse: { id: ch.id, name: ch.name, response: { result: natija } } });
         }
         tarix.push({ role: "user", parts: javoblar });
     }
     console.log("⚠️ Qadamlar chegarasiga yetdi, to'xtatildi.");
-}
+} 
 
-await sora("ali", "Salom, men Ali'man.");
-await sora("vali", "Salom, men Vali'man.");
-await sora("ali", "Ismimni eslaysanmi?");
-await sora("vali", "Ismimni eslaysanmi?");
+await sora(1, "Salom! Menga nima tavsiya qilasan va buyurtmani qayerga yetkazasizlar?");
