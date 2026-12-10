@@ -71,6 +71,11 @@ AIOS tizimni boshqaradi: kim qaysi ishni qilishini belgilaydi va ruxsatlarni naz
 - 7 ta tool REST API ustida: `kam_qolgan_tovarlar`, `tovar_qidirish`, `buyurtma_olish`, `statistika`, `mijozni_topish`, `buyurtmalar_royxati`, `mijoz_olish`; MCP Inspector bilan sinov, `claude mcp add tezagent -- cmd /c npx tsx src/mcp.ts`.
 - Tool zanjiri tuzatildi: buyurtmadagi `mijoz_id` ni `telegram_id` bo'yicha qidirib bo'lmasdi → `mijoz_olish` (ichki ID) qo'shildi; tavsiflarda nima qiladi / nima qaytaradi / qachon xato / qachon ishlatiladi.
 
+### 10-kun: State va Memory
+- `backend/src/agent.ts` — LLM stateless, shuning uchun tarix har so'rovda yuboriladi: har mijozga `Map<number, any[]>`; token o'sishi (514 → 871) loglandi → sliding window / summary / memory kerak.
+- `backend/db/schema.sql` — `mijoz_xotira` (`mijoz_id` FK → `mijozlar` `ON DELETE CASCADE`); `backend/src/routes/memory.ts` — `GET`/`POST /customers/:id/memory`.
+- `eslab_qol` tool'i + `xotiraniOl()` faktlarni system prompt'ga qo'shadi; `mijozId` AI'dan emas, sessiyadan olinadi. Sinov: `Map` bo'sh bo'lsa ham agent mijoz faktlarini esladi.
+
 ## Papkalar
 - `tasks/` — Python mashqlari:
   - `p1.py` — Python P1 mashqlari
