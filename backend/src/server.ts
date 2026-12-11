@@ -12,11 +12,12 @@ import { customersRouter } from "./routes/customers.js";
 import { ordersRouter } from "./routes/orders.js";
 import { statsRouter } from "./routes/stats.js";
 import { memoryRouter } from "./routes/memory.js";
-
+import { rulesRouter } from "./routes/rules.js"
 
 const app = express();
 app.use(express.json());
 app.use(memoryRouter);
+app.use(rulesRouter);
 // --- GET /health ---
 app.get("/health", (req, res) => {
   res.json({ status: "ok" });

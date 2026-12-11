@@ -63,6 +63,17 @@ const tools = [{
                 required: ["fakt"],
             }
         },
+        {
+            name: "qoidalardan_qidirish",
+            description: "Do'kon qoidalaridan ma'no bo'yicha qidiradi: qaytarish, yetkazib berish, to'lov usullari, ish vaqti, chegirmalar. Mijoz shu mavzularda so'rasa ishlat.",
+            parameters: {
+                type: Type.OBJECT,
+                properties: {
+                    savol: { type: Type.STRING, description: "Mijozning savoli, o'z so'zlari bilan" },
+                },
+                required: ["savol"],
+            },
+        },
 
     ],
 }];
@@ -101,6 +112,10 @@ async function toolniBajar(nomi: string, args: Record<string, any>, mijozId: num
         });
         return await r.json();
     }
+    if (nomi === "qoidalardan_qidirish") {
+        const r = await fetch(`${API}/rules/search?q=${encodeURIComponent(args.savol)}`);   // (C)
+        return await r.json();
+    }
 
     return { error: `Bunday tool yo'q: ${nomi}` };
 }
@@ -126,7 +141,9 @@ async function sora(mijozId: number, savol: string) {
         systemInstruction:
             "Sen do'kon yordamchisisan. Tovarlar haqidagi savollarga FAQAT tool'dan kelgan ma'lumot bilan javob ber. Qisqa, o'zbek tilida yoz. " +
             "Mijoz o'zi haqida muhim va doimiy narsa aytsa (sevimli tovari, manzili), uni eslab_qol tool'i bilan saqla." +
+            "Do'kon qoidalari (qaytarish, yetkazib berish, to'lov, ish vaqti, chegirma) haqidagi savollarga FAQAT qoidalardan_qidirish natijasiga tayanib javob ber. " +
             (faktlar.length > 0 ? `\nMijoz haqida eslab qolinganlar:\n- ${faktlar.join("\n- ")}` : ""),
+            
     };
 
     for (let qadam = 1; qadam <= MAX_QADAM; qadam++) {
@@ -154,6 +171,5 @@ async function sora(mijozId: number, savol: string) {
         tarix.push({ role: "user", parts: javoblar });
     }
     console.log("⚠️ Qadamlar chegarasiga yetdi, to'xtatildi.");
-} 
-
-await sora(1, "Salom! Menga nima tavsiya qilasan va buyurtmani qayerga yetkazasizlar?");
+}
+await sora(1, "Kechqurun soat 10 da kelsam ochiq bo'ladimi?");

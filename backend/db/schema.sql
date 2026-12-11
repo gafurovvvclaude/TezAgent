@@ -46,6 +46,13 @@ CREATE TABLE IF NOT EXISTS buyurtma_qatorlari (
   narx        INTEGER NOT NULL CHECK (narx >= 0)  -- sotilgan paytdagi narx (snapshot): keyin tovar narxi o'zgarsa ham buyurtma summasi o'zgarmaydi
 );
 
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE IF NOT EXISTS dokon_qoidalari (
+  id SERIAL PRIMARY KEY,
+  matn TEXT NOT NULL,
+  embedding VECTOR(768)
+);
 -- Indekslar: tez-tez ishlatiladigan filtr va JOIN'lar uchun
 CREATE INDEX IF NOT EXISTS tovarlar_kategoriya_id_idx           ON tovarlar (kategoriya_id);
 CREATE INDEX IF NOT EXISTS buyurtmalar_mijoz_id_idx              ON buyurtmalar (mijoz_id);
