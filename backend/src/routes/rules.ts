@@ -3,10 +3,12 @@ import { z } from "zod";
 import { GoogleGenAI } from "@google/genai";
 import { pool } from "../db.js";
 import { registry, json, XatoSchema } from "../openapi.js";
+import { error } from "node:console";
+import { id } from "zod/locales";
 
 export const rulesRouter = express.Router();
 
-const apiKey = process.env.GEMINI_API_KEY;  
+const apiKey = process.env.GEMINI_API_KEY;
 if (!apiKey) throw new Error("GEMINI_API_KEY .env faylida topilmadi");
 const ai = new GoogleGenAI({ apiKey });
 
@@ -48,4 +50,30 @@ registry.registerPath({
     },
     400: { description: "q berilmagan", content: json(XatoSchema) },
   },
+});
+
+rulesRouter.get("/rules", async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT id, matn 
+    FROM dokon_qoidalari
+    ORDER BY id`
+  )
+  res.json(rows)
+});
+
+rulesRouter.get("/rules/:id", async (req, res) => {
+  // 1) Oshxonaga borib qara
+  const { rows } = await pool.query(
+    "SELECT id, matn FROM dokon_qoidalari WHERE id = $1",
+    [req.params.id]
+  );
+
+  // 2) Topilmadimi?
+  if (rows.length==0) {
+    res.status(404).json({ error: "Qoida topilmadi" });
+    return;
+  }
+
+  // 3) Topildi → faqat bittasini ber
+  res.json(rows[0]);
 });

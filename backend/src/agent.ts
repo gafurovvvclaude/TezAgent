@@ -1,7 +1,9 @@
 import "dotenv/config";
 import { GoogleGenAI, Type } from "@google/genai";
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const apiKey = process.env.GEMINI_API_KEY;
+if (!apiKey) throw new Error("GEMINI_API_KEY .env faylida topilmadi");
+const ai = new GoogleGenAI({ apiKey });
 const API = "http://localhost:3000";
 const MODEL = "gemini-3.5-flash-lite";
 
@@ -93,6 +95,18 @@ async function toolniBajar(nomi: string, args: Record<string, any>, mijozId: num
         return await r.json()
     }
     if (nomi === "tovar_yangilash") {
+        // 🛡 GUARDRAIL: avval tovarning hozirgi narxini bilib olamiz
+        const r0 = await fetch(`${API}/products/${args.id}`);
+        const eski = await r0.json();
+        if (!r0.ok) return eski;   // tovar topilmasa, xatoni o'zini AI'ga qaytaramiz
+
+        const engKamNarx = eski.narx * 0.8;             // (1) 20% tushirishga ruxsat bor
+
+        if (args.narx < engKamNarx) {                      // (2)
+            return { error: "Narxni 20% dan ko'proq tushirib bo'lmaydi. Buning uchun menejer tasdig'i kerak." };
+        }
+
+        // ✅ Tekshiruvdan o'tdi, endi yangilaymiz (bu qism avvaldan bor edi)
         const r = await fetch(`${API}/products/${args.id}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
@@ -130,7 +144,7 @@ async function xotiraniOl(mijozId: number): Promise<string[]> {
     const faktlar = await r.json();
     return faktlar.map((f: any) => f.fakt);
 }
-async function sora(mijozId: number, savol: string) {
+export async function sora(mijozId: number, savol: string): Promise<string> {
     console.log("\n👤", savol);
     if (!tarixlar.has(mijozId)) tarixlar.set(mijozId, []);   // yangi mijoz → bo'sh karta
     const tarix = tarixlar.get(mijozId)!;                    // o'z kartasini ol
@@ -143,7 +157,7 @@ async function sora(mijozId: number, savol: string) {
             "Mijoz o'zi haqida muhim va doimiy narsa aytsa (sevimli tovari, manzili), uni eslab_qol tool'i bilan saqla." +
             "Do'kon qoidalari (qaytarish, yetkazib berish, to'lov, ish vaqti, chegirma) haqidagi savollarga FAQAT qoidalardan_qidirish natijasiga tayanib javob ber. " +
             (faktlar.length > 0 ? `\nMijoz haqida eslab qolinganlar:\n- ${faktlar.join("\n- ")}` : ""),
-            
+
     };
 
     for (let qadam = 1; qadam <= MAX_QADAM; qadam++) {
@@ -152,14 +166,14 @@ async function sora(mijozId: number, savol: string) {
 
         // To'xtash sharti: tool so'ralmadi → bu yakuniy javob
         if (chaqiruvlar.length === 0) {
-            tarix.push(javob.candidates![0].content);   // 🤖 o'z javobini ham eslab qoladi
+            tarix.push(javob.candidates![0]!.content);   // 🤖 o'z javobini ham eslab qoladi
             console.log("🤖", javob.text);
             console.log(`📏 Modelga yuborilgan tokenlar: ${javob.usageMetadata?.promptTokenCount}`);
-            return;
+            return javob.text ?? "";
         }
 
         // AI'ning "so'rovini" tarixga yozamiz
-        tarix.push(javob.candidates![0].content);
+        tarix.push(javob.candidates![0]!.content);
 
         // Hamma so'ralgan tool'larni bajaramiz
         const javoblar: any[] = [];
@@ -171,5 +185,5 @@ async function sora(mijozId: number, savol: string) {
         tarix.push({ role: "user", parts: javoblar });
     }
     console.log("⚠️ Qadamlar chegarasiga yetdi, to'xtatildi.");
+    return "Kechirasiz, so'rovingizni hozir yakunlay olmadim. Iltimos, savolingizni soddaroq qilib qaytadan yozing.";
 }
-await sora(1, "Kechqurun soat 10 da kelsam ochiq bo'ladimi?");
