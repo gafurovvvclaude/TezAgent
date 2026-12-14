@@ -80,8 +80,33 @@ const tools = [{
     ],
 }];
 
+// ===== 2) RBAC: qaysi rol qaysi tool'larni ishlata oladi =====
+export type Rol = "mijoz" | "menejer";
+
+const HAMMA_TOOLLAR = tools[0]!.functionDeclarations.map((f) => f.name);
+
+const RUXSATLAR: Record<Rol, readonly string[]> = {
+    mijoz: ["hamma_tovarlar", "tovar_olish", "eslab_qol", "qoidalardan_qidirish"],
+    menejer: HAMMA_TOOLLAR,
+};
+
+function ruxsatBormi(rol: Rol, toolNomi: string): boolean {
+    return RUXSATLAR[rol]?.includes(toolNomi) ?? false;   // noma'lum rol → hech narsaga ruxsat yo'q
+}
+
+// 1-qatlam: modelga faqat shu rolga ruxsat etilgan tool'larni ko'rsatamiz
+function rolUchunToollar(rol: Rol) {
+    return [{
+        functionDeclarations: tools[0]!.functionDeclarations.filter((f) => ruxsatBormi(rol, f.name)),
+    }];
+}
+
 // ===== 3) TOOL'NI BAJARISH: AI so'ragan tool'ga qarab API'ni chaqiramiz =====
-async function toolniBajar(nomi: string, args: Record<string, any>, mijozId: number) {
+async function toolniBajar(nomi: string, args: Record<string, any>, mijozId: number, rol: Rol) {
+    // 2-qatlam: model ro'yxatda yo'q tool'ni "o'ylab topsa" ham, bu yerda to'xtatiladi
+    if (!ruxsatBormi(rol, nomi)) {
+        return { error: "Sizda bu amalni bajarishga ruxsat yo'q" };
+    }
     if (nomi === "hamma_tovarlar") {
         const r = await fetch(`${API}/products`);
         return await r.json();
@@ -144,18 +169,20 @@ async function xotiraniOl(mijozId: number): Promise<string[]> {
     const faktlar = await r.json();
     return faktlar.map((f: any) => f.fakt);
 }
-export async function sora(mijozId: number, savol: string): Promise<string> {
-    console.log("\n👤", savol);
+export async function sora(mijozId: number, savol: string, rol: Rol): Promise<string> {
+    console.log(`\n👤 [${rol}]`, savol);
     if (!tarixlar.has(mijozId)) tarixlar.set(mijozId, []);   // yangi mijoz → bo'sh karta
     const tarix = tarixlar.get(mijozId)!;                    // o'z kartasini ol
     tarix.push({ role: "user", parts: [{ text: savol }] });
     const faktlar = await xotiraniOl(mijozId);
     const config = {
-        tools,
+        tools: rolUchunToollar(rol),
         systemInstruction:
             "Sen do'kon yordamchisisan. Tovarlar haqidagi savollarga FAQAT tool'dan kelgan ma'lumot bilan javob ber. Qisqa, o'zbek tilida yoz. " +
             "Mijoz o'zi haqida muhim va doimiy narsa aytsa (sevimli tovari, manzili), uni eslab_qol tool'i bilan saqla." +
             "Do'kon qoidalari (qaytarish, yetkazib berish, to'lov, ish vaqti, chegirma) haqidagi savollarga FAQAT qoidalardan_qidirish natijasiga tayanib javob ber. " +
+            `Foydalanuvchi roli: ${rol}. ` +
+            (rol === "mijoz" ? "Mijoz narx va qoldiqni o'zgartira olmaydi. Bunday so'rovni muloyim rad et va menejerga murojaat qilishni maslahat ber. " : "") +
             (faktlar.length > 0 ? `\nMijoz haqida eslab qolinganlar:\n- ${faktlar.join("\n- ")}` : ""),
 
     };
@@ -179,7 +206,7 @@ export async function sora(mijozId: number, savol: string): Promise<string> {
         const javoblar: any[] = [];
         for (const ch of chaqiruvlar) {
             console.log(`🔧 [${qadam}-qadam] ${ch.name}(${JSON.stringify(ch.args ?? {})})`);
-            const natija = await toolniBajar(ch.name!, ch.args ?? {}, mijozId);
+            const natija = await toolniBajar(ch.name!, ch.args ?? {}, mijozId, rol);
             javoblar.push({ functionResponse: { id: ch.id, name: ch.name, response: { result: natija } } });
         }
         tarix.push({ role: "user", parts: javoblar });

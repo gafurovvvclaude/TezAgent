@@ -25,6 +25,7 @@ const MijozOut = registry.register("Mijoz", z.object({
   telegram_id: z.string(),
   ism: z.string(),
   telefon: z.string().nullable(),
+  rol: z.enum(["mijoz", "menejer"]),   // faqat chiqishda: MijozInput'da yo'q, shuning uchun POST/PUT rolni o'zgartira olmaydi
   yaratilgan: z.string(),
 }));
 

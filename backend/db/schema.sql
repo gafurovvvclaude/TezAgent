@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS mijozlar (
   telegram_id BIGINT UNIQUE NOT NULL,     -- Telegram user id (INTEGER'ga sig'maydi, shuning uchun BIGINT)
   ism         TEXT NOT NULL,
   telefon     TEXT,                       -- ixtiyoriy
+  rol         TEXT NOT NULL DEFAULT 'mijoz'
+              CHECK (rol IN ('mijoz', 'menejer')),  -- RBAC: API orqali o'zgartirilmaydi, faqat bazada
   yaratilgan  TIMESTAMPTZ DEFAULT now()
 );
 
