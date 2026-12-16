@@ -1,5 +1,10 @@
-import "dotenv/config";
+import { config as envniYukla } from "dotenv";
 import { GoogleGenAI, Type } from "@google/genai";
+
+// Logda yashiriladigan qiymatlar: .env dagisi ham, amalda ishlatilayotgani ham (tizim o'zgaruvchisi .env dan ustun turadi)
+const envQiymatlar = Object.entries(envniYukla({ quiet: true }).parsed ?? {})
+    .flatMap(([k, q]) => [q, process.env[k] ?? ""])
+    .filter((q) => q.length >= 6);
 
 const apiKey = process.env.GEMINI_API_KEY;
 if (!apiKey) throw new Error("GEMINI_API_KEY .env faylida topilmadi");
@@ -159,6 +164,54 @@ async function toolniBajar(nomi: string, args: Record<string, any>, mijozId: num
     return { error: `Bunday tool yo'q: ${nomi}` };
 }
 
+// ===== 4) TRACE: har bir LLM va tool chaqiruvini logga yozamiz =====
+const MAXFIY_KALIT = /parol|password|token|secret|api_?key|telefon|phone/i;
+const TELEFON = /(?<!\d)(?:\+?998[\s().-]*)?\d{2}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2}(?!\d)|\+\d[\d\s().-]{7,}\d/g;
+const PAROL_YOKI_TOKEN = /((?:parol|password|token|secret|api[_ ]?key)[\p{L}'’]*["']?(?:\s*[:=]\s*|\s+))[^\s,;]+/giu;
+const TAYYOR_TOKEN = /\d{8,10}:[\w-]{30,}|AIza[\w-]{30,}|AQ\.[\w-]{30,}/g;   // Telegram va Google kalitlari
+
+// 🙈 Matndagi .env qiymatlari, token, parol va telefon raqamlarini *** ga almashtiradi
+function matnniYashir(matn: string): string {
+    for (const q of envQiymatlar) matn = matn.replaceAll(q, "***");
+    return matn.replace(TAYYOR_TOKEN, "***").replace(PAROL_YOKI_TOKEN, "$1***").replace(TELEFON, "***");
+}
+
+// JSON.stringify uchun replacer: maxfiy kalitlarni va har bir qiymatni tekshiradi
+function yashir(kalit: string, qiymat: unknown): unknown {
+    if (MAXFIY_KALIT.test(kalit)) return "***";
+    if (typeof qiymat === "string") return matnniYashir(qiymat);
+    if (typeof qiymat === "number" && matnniYashir(String(qiymat)) !== String(qiymat)) return "***";
+    return qiymat;
+}
+
+type TraceInfo = { traceId: string; mijozId: number; qadam: number; tur: "llm" | "tool"; nom: string; args: unknown };
+
+// Ishni bajaradi va natija ham, xato ham bo'lsa bitta JSON qator log yozadi. Xatoni o'zgartirmay qayta otadi.
+// console.error: stdout'ga yozmaydi, shuning uchun MCP (stdio) ichida ham xavfsiz.
+async function kuzat<T>(info: TraceInfo, ish: () => Promise<T>, logUchun: (r: T) => unknown = (r) => r): Promise<T> {
+    const vaqt = new Date();
+    const boshi = performance.now();
+    let natija: unknown;
+    try {
+        const r = await ish();
+        natija = logUchun(r);
+        return r;
+    } catch (e) {
+        natija = `XATO: ${e}${e instanceof Error && e.cause ? ` (${e.cause})` : ""}`;
+        throw e;
+    } finally {
+        const { args, ...qolgani } = info;
+        // Avval yashiramiz, keyin qisqartiramiz: aks holda kesilgan token yashirilmay qolishi mumkin
+        const matn = typeof natija === "string" ? matnniYashir(natija) : JSON.stringify(natija, yashir) ?? "";
+        console.error(JSON.stringify({
+            ...qolgani,
+            vaqt: vaqt.toISOString(),
+            args: JSON.parse(JSON.stringify(args, yashir)),
+            natija: matn.length > 200 ? matn.slice(0, 199) + "…" : matn,
+            ms: Math.round(performance.now() - boshi),
+        }));
+    }
+}
 
 const MAX_QADAM = 5;
 const tarixlar = new Map<number, any[]>();
@@ -170,7 +223,8 @@ async function xotiraniOl(mijozId: number): Promise<string[]> {
     return faktlar.map((f: any) => f.fakt);
 }
 export async function sora(mijozId: number, savol: string, rol: Rol): Promise<string> {
-    console.log(`\n👤 [${rol}]`, savol);
+    const traceId = crypto.randomUUID();   // bitta mijoz xabari = bitta traceId
+    console.log(`\n👤 [${rol}]`, matnniYashir(savol));
     if (!tarixlar.has(mijozId)) tarixlar.set(mijozId, []);   // yangi mijoz → bo'sh karta
     const tarix = tarixlar.get(mijozId)!;                    // o'z kartasini ol
     tarix.push({ role: "user", parts: [{ text: savol }] });
@@ -182,19 +236,24 @@ export async function sora(mijozId: number, savol: string, rol: Rol): Promise<st
             "Mijoz o'zi haqida muhim va doimiy narsa aytsa (sevimli tovari, manzili), uni eslab_qol tool'i bilan saqla." +
             "Do'kon qoidalari (qaytarish, yetkazib berish, to'lov, ish vaqti, chegirma) haqidagi savollarga FAQAT qoidalardan_qidirish natijasiga tayanib javob ber. " +
             `Foydalanuvchi roli: ${rol}. ` +
+            `Faqat so'ralgan narsaga javob ber, ortiqcha ma'lumot qo'shma.`+
             (rol === "mijoz" ? "Mijoz narx va qoldiqni o'zgartira olmaydi. Bunday so'rovni muloyim rad et va menejerga murojaat qilishni maslahat ber. " : "") +
             (faktlar.length > 0 ? `\nMijoz haqida eslab qolinganlar:\n- ${faktlar.join("\n- ")}` : ""),
 
     };
 
     for (let qadam = 1; qadam <= MAX_QADAM; qadam++) {
-        const javob = await ai.models.generateContent({ model: MODEL, contents: tarix, config });
+        const javob = await kuzat(
+            { traceId, mijozId, qadam, tur: "llm", nom: MODEL, args: { savol, xabarlarSoni: tarix.length } },
+            () => ai.models.generateContent({ model: MODEL, contents: tarix, config }),
+            (j) => j.functionCalls?.map((c) => ({ tool: c.name, args: c.args })) ?? j.text,
+        );
         const chaqiruvlar = javob.functionCalls ?? [];
 
         // To'xtash sharti: tool so'ralmadi → bu yakuniy javob
         if (chaqiruvlar.length === 0) {
             tarix.push(javob.candidates![0]!.content);   // 🤖 o'z javobini ham eslab qoladi
-            console.log("🤖", javob.text);
+            console.log("🤖", matnniYashir(javob.text ?? ""));
             console.log(`📏 Modelga yuborilgan tokenlar: ${javob.usageMetadata?.promptTokenCount}`);
             return javob.text ?? "";
         }
@@ -205,8 +264,11 @@ export async function sora(mijozId: number, savol: string, rol: Rol): Promise<st
         // Hamma so'ralgan tool'larni bajaramiz
         const javoblar: any[] = [];
         for (const ch of chaqiruvlar) {
-            console.log(`🔧 [${qadam}-qadam] ${ch.name}(${JSON.stringify(ch.args ?? {})})`);
-            const natija = await toolniBajar(ch.name!, ch.args ?? {}, mijozId, rol);
+            console.log(`🔧 [${qadam}-qadam] ${ch.name}(${JSON.stringify(ch.args ?? {}, yashir)})`);
+            const natija = await kuzat(
+                { traceId, mijozId, qadam, tur: "tool", nom: ch.name!, args: ch.args ?? {} },
+                () => toolniBajar(ch.name!, ch.args ?? {}, mijozId, rol),
+            );
             javoblar.push({ functionResponse: { id: ch.id, name: ch.name, response: { result: natija } } });
         }
         tarix.push({ role: "user", parts: javoblar });
