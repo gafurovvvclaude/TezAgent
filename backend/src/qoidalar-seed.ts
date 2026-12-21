@@ -4,7 +4,7 @@ import { pool } from "./db.js";
 
 const apiKey = process.env.GEMINI_API_KEY;
 if (!apiKey) {
-  throw new Error("GEMINI_API_KEY .env faylida topilmadi");
+    throw new Error("GEMINI_API_KEY .env faylida topilmadi");
 }
 const ai = new GoogleGenAI({ apiKey });
 
@@ -27,7 +27,8 @@ async function main() {
             config: { outputDimensionality: 768 },          // (1)
         });
 
-        const sonlar = javob.embeddings![0].values!;
+        const sonlar = javob.embeddings?.[0]?.values;
+        if (!sonlar) throw new Error("Embedding kelmadi");
         const vektor = JSON.stringify(sonlar);            // (2)
 
         await pool.query(

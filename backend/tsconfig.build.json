@@ -1,0 +1,14 @@
+{
+  // Faqat production build uchun: asosiy tsconfig.json'dagi qoidalarni oladi
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "types": ["node"],
+    "declaration": false,
+    "declarationMap": false
+  },
+  // Hozircha faqat API server (u import qilgan fayllar ham avtomatik qo'shiladi).
+  // Bot kerak bo'lganda shu yerga "src/bot.ts" qo'shiladi.
+  "files": ["src/server.ts"]
+}

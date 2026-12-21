@@ -3,8 +3,6 @@ import { z } from "zod";
 import { GoogleGenAI } from "@google/genai";
 import { pool } from "../db.js";
 import { registry, json, XatoSchema } from "../openapi.js";
-import { error } from "node:console";
-import { id } from "zod/locales";
 
 export const rulesRouter = express.Router();
 
@@ -26,15 +24,17 @@ rulesRouter.get("/rules/search", async (req, res) => {
     contents: q,                                   // (A)
     config: { outputDimensionality: 768 },
   });
-  const vektor = JSON.stringify(javob.embeddings![0].values!);
 
+  const vektor = javob.embeddings?.[0]?.values;
+  if (!vektor) throw new Error("Embedding kelmadi");
+   const sonlar = JSON.stringify(vektor);      
   // 2) Eng yaqin 3 ta qoida
   const { rows } = await pool.query(
     `SELECT matn, embedding <=> $1 AS masofa
        FROM dokon_qoidalari
       ORDER BY masofa
       LIMIT 3`,
-    [vektor]                                            // (B)
+    [sonlar]                                            // (B)
   );
   res.json(rows);
 });
@@ -69,7 +69,7 @@ rulesRouter.get("/rules/:id", async (req, res) => {
   );
 
   // 2) Topilmadimi?
-  if (rows.length==0) {
+  if (rows.length == 0) {
     res.status(404).json({ error: "Qoida topilmadi" });
     return;
   }
