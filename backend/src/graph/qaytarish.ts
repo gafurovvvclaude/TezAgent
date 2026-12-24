@@ -1,8 +1,8 @@
 // Graph orchestration o'quv demosi: tovarni qaytarish jarayoni.
 //
-//   qoidaniTekshir ──(14 kundan kam)──► menejerTasdigi ──(ha)──► pulniQaytar ──► TAMOM
+//   qoidaniTekshir ──(14 kungacha)──► menejerTasdigi ──(ha)──► pulniQaytar ──► TAMOM
 //         │                                   │
-//         └──(14 kun va undan ko'p)──► radJavobi ◄──(yo'q)       radJavobi ──► TAMOM
+//         └──(14 kundan ko'p)──► radJavobi ◄──(yo'q)       radJavobi ──► TAMOM
 //
 // Asosiy g'oya: yo'lni LLM emas, oddiy kod tanlaydi. LLM faqat tayyor qarorni chiroyli yozib beradi.
 //
@@ -12,7 +12,7 @@ import { createInterface } from "node:readline/promises";
 const apiKey = process.env.GEMINI_API_KEY;
 if (!apiKey) throw new Error("GEMINI_API_KEY topilmadi (--env-file=.env bilan ishga tushiring)");
 const MODEL = "gemini-3.5-flash-lite";
-const MUDDAT = 14;   // shuncha kundan kam o'tgan bo'lsa, qaytarish mumkin
+const MUDDAT = 14;   // shuncha kungacha (shu kunning o'zi ham kiradi) qaytarish mumkin
 const BIR_KUN = 24 * 60 * 60 * 1000;   // millisekundda
 
 // ===== 1) STATE VA NODE TURLARI =====
@@ -74,7 +74,7 @@ async function radJavobi(state: State): Promise<Natija> {
     const { mijozXabari } = buyurtmaniOl(state.buyurtmaId);
     const sabab = state.tasdiqlandi === false
         ? "menejer so'rovni tasdiqlamadi"
-        : `xariddan ${state.kunlarOtdi} kun o'tgan, qaytarish uchun esa ${MUDDAT} kundan kam o'tgan bo'lishi kerak`;
+        : `xariddan ${state.kunlarOtdi} kun o'tgan, qaytarish esa faqat ${MUDDAT} kungacha mumkin (${MUDDAT}-kun ham kiradi)`;
 
     // Kutubxonasiz: Gemini'ning REST API'siga oddiy fetch
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
